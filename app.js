@@ -122,33 +122,45 @@
     const fix = () => { if (my !== navToken) return; const t = targetY(el); if (Math.abs(t - scrollY) > 2) jumpTo(t); };
     requestAnimationFrame(() => requestAnimationFrame(fix)); setTimeout(fix, 400);
   };
-  // Sonido de burbujas al pasar la cortina (los celulares lo permiten solo después de un toque)
-  const SND = { src: 'audio/burbujas.mp3', from: 0, vol: 0.7, delay: 0.1 };
-  let actx = null, sbytes = null, sbuf = null, sbufSrc = '';
-  const getBytes = () => sbytes && sbytes.src === SND.src ? sbytes.p : (sbytes = { src: SND.src, p: fetch(SND.src).then(r => r.arrayBuffer()).catch(() => null) }).p;
+  // Sonido de burbujas con la cortina. Su forma sigue a la cortina: entra con las burbujas (d), se sostiene
+  // mientras tapan (h) y se apaga al destapar (e). Si llega tarde, entra a la mitad para seguir sincronizado.
+  const SND = { src: 'audio/burbujas.mp3', from: 0, vol: 0.7 };
+  const GO = { d: .1, h: 1.65, e: 2.3 }, INTRO = { d: 0, h: 1.0, e: 1.7, once: true };
+  let actx = null, sbytes = null, sbuf = null;
+  const getBytes = () => sbytes || (sbytes = fetch(SND.src).then(r => r.arrayBuffer()).catch(() => null));
   const wakeAudio = () => {
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!actx && AC) actx = new AC();
+    if (!actx && AC) { try { actx = new AC(); } catch (e) {} }
     if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
   };
-  ['touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, wakeAudio, true));
-  setTimeout(getBytes, 1500);
-  const bubbleSound = async () => {
-    wakeAudio(); if (!actx) return;
-    const t0 = performance.now();
-    if (!sbuf || sbufSrc !== SND.src) {
-      const data = await getBytes(); if (!data) return;
-      try { sbuf = await new Promise((ok, bad) => actx.decodeAudioData(data.slice(0), ok, bad)); sbufSrc = SND.src; } catch (e) { return; }
+  const bubbleSound = async (E, at) => {
+    wakeAudio(); if (!actx) return false;
+    if (!sbuf) {
+      const data = await getBytes(); if (!data) return false;
+      try { sbuf = await new Promise((ok, bad) => actx.decodeAudioData(data.slice(0), ok, bad)); } catch (e) { return false; }
     }
-    if (actx.state !== 'running') { try { await actx.resume(); } catch (e) {} }
-    if (performance.now() - t0 > 400 || actx.state !== 'running') return;
-    // misma forma que la cortina: entra con las burbujas, se sostiene mientras tapan y se apaga al destapar
-    const src = actx.createBufferSource(), g = actx.createGain(), t = actx.currentTime + (SND.delay || 0);
-    g.gain.setValueAtTime(0, actx.currentTime); g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(SND.vol, t + .12);
-    g.gain.setValueAtTime(SND.vol, t + 1.65); g.gain.linearRampToValueAtTime(0, t + 2.3);
-    src.buffer = sbuf; src.connect(g); g.connect(actx.destination); src.start(t, SND.from, 2.35);
+    if (actx.state !== 'running') await Promise.race([actx.resume().catch(() => {}), new Promise(r => setTimeout(r, 250))]);
+    if (actx.state !== 'running') return false;
+    const late = (performance.now() - at) / 1000;
+    if (late > E.e - .35) return false;
+    if (E.once) { if (E.played) return true; E.played = true; }
+    const v = x => x < E.d ? 0 : x < E.d + .12 ? SND.vol * (x - E.d) / .12 : x < E.h ? SND.vol : x < E.e ? SND.vol * (E.e - x) / (E.e - E.h) : 0;
+    const now = actx.currentTime, src = actx.createBufferSource(), g = actx.createGain();
+    g.gain.setValueAtTime(v(late), now);
+    [E.d, E.d + .12, E.h, E.e].forEach(x => { if (x > late) g.gain.linearRampToValueAtTime(v(x), now + x - late); });
+    src.buffer = sbuf; src.connect(g); g.connect(actx.destination);
+    if (late < E.d) src.start(now + E.d - late, SND.from, E.e - E.d); else src.start(now, SND.from + late - E.d, E.e - late);
+    return true;
   };
+  // Entrada: intenta sonar al abrir; si el celular no lo permite, suena con el primer toque mientras la cortina sigue
+  let introAt = 0, introDone = true;
+  const introTap = () => { if (!introDone) { introDone = true; bubbleSound(INTRO, introAt); } };
+  ['touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, e => { wakeAudio(); introTap(); }, true));
+  const introSound = () => {
+    introAt = performance.now(); introDone = false; getBytes();
+    bubbleSound(INTRO, introAt).then(ok => { if (ok) introDone = true; });
+  };
+  setTimeout(getBytes, 1500);
   const goTo = (y, viaCurtain, el) => {
     if (reduce || !viaCurtain) { land(y, el); return; }
     if (busy) return; busy = true;
@@ -156,7 +168,7 @@
     makeBubbles();
     btr.classList.toggle('go', false); void btr.offsetWidth;
     btr.classList.toggle('go', true);
-    bubbleSound();
+    bubbleSound(GO, performance.now());
     const t0 = performance.now();
     const dest = () => (typeof y === 'function' ? y() : y);
     const anims = () => (document.getAnimations ? document.getAnimations().filter(a => { const t = a.effect && a.effect.target; return t && t.closest && t.closest('.btr'); }) : []);
@@ -204,7 +216,7 @@
   topBtn.addEventListener('click', () => { if (busy) return; lockId = null; navToken++; goTo(0, window.scrollY > innerHeight * 1.2); });
 
   if (btr.classList.contains('intro')) {
-    if (!reduce && performance.now() < 1000) makeBubbles(true);
+    if (!reduce && performance.now() < 1000) { makeBubbles(true); introSound(); }
     setTimeout(() => { btr.classList.toggle('intro', false); if (!busy) btBack.innerHTML = btFront.innerHTML = ''; }, 2100);
   }
 })();
