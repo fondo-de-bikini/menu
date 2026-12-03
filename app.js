@@ -122,6 +122,33 @@
     const fix = () => { if (my !== navToken) return; const t = targetY(el); if (Math.abs(t - scrollY) > 2) jumpTo(t); };
     requestAnimationFrame(() => requestAnimationFrame(fix)); setTimeout(fix, 400);
   };
+  // Sonido de burbujas al pasar la cortina (los celulares lo permiten solo después de un toque)
+  const SND = { src: 'audio/burbujas.mp3', from: 0, vol: 0.7, delay: 0.1 };
+  let actx = null, sbytes = null, sbuf = null, sbufSrc = '';
+  const getBytes = () => sbytes && sbytes.src === SND.src ? sbytes.p : (sbytes = { src: SND.src, p: fetch(SND.src).then(r => r.arrayBuffer()).catch(() => null) }).p;
+  const wakeAudio = () => {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!actx && AC) actx = new AC();
+    if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
+  };
+  ['touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, wakeAudio, true));
+  setTimeout(getBytes, 1500);
+  const bubbleSound = async () => {
+    wakeAudio(); if (!actx) return;
+    const t0 = performance.now();
+    if (!sbuf || sbufSrc !== SND.src) {
+      const data = await getBytes(); if (!data) return;
+      try { sbuf = await new Promise((ok, bad) => actx.decodeAudioData(data.slice(0), ok, bad)); sbufSrc = SND.src; } catch (e) { return; }
+    }
+    if (actx.state !== 'running') { try { await actx.resume(); } catch (e) {} }
+    if (performance.now() - t0 > 400 || actx.state !== 'running') return;
+    // misma forma que la cortina: entra con las burbujas, se sostiene mientras tapan y se apaga al destapar
+    const src = actx.createBufferSource(), g = actx.createGain(), t = actx.currentTime + (SND.delay || 0);
+    g.gain.setValueAtTime(0, actx.currentTime); g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(SND.vol, t + .12);
+    g.gain.setValueAtTime(SND.vol, t + 1.65); g.gain.linearRampToValueAtTime(0, t + 2.3);
+    src.buffer = sbuf; src.connect(g); g.connect(actx.destination); src.start(t, SND.from, 2.35);
+  };
   const goTo = (y, viaCurtain, el) => {
     if (reduce || !viaCurtain) { land(y, el); return; }
     if (busy) return; busy = true;
@@ -129,6 +156,7 @@
     makeBubbles();
     btr.classList.toggle('go', false); void btr.offsetWidth;
     btr.classList.toggle('go', true);
+    bubbleSound();
     const t0 = performance.now();
     const dest = () => (typeof y === 'function' ? y() : y);
     const anims = () => (document.getAnimations ? document.getAnimations().filter(a => { const t = a.effect && a.effect.target; return t && t.closest && t.closest('.btr'); }) : []);
