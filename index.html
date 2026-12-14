@@ -16,12 +16,14 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<script>/* Si app.js no llega (señal débil), el menú se muestra igual */document.documentElement.classList.add('js');setTimeout(function(){if(!window.FDB)document.documentElement.classList.remove('js')},3500)</script>
 <link rel="icon" href="img/logo.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@300;400;600;700&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@300;400;600;700&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@300;400;600;700&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet"></noscript>
 <link rel="preload" as="image" href="img/logo.webp">
-<link rel="stylesheet" href="styles.css?v=20261203183333">
+<link rel="stylesheet" href="styles.css?v=20261213220000">
 </head>
 <body>
 <div class="app">
@@ -141,6 +143,6 @@
 
 <button class="fab top" aria-label="Volver arriba"></button>
 <div class="btr intro" aria-hidden="true"><div class="bt-bg"></div><div class="bt-back"></div><div class="bt-plate"><img src="img/logo.webp" alt=""></div><div class="bt-front"></div></div>
-<script src="app.js?v=20261203183333" defer></script>
+<script src="app.js?v=20261213220000" defer></script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 (() => {
+  window.FDB = 1;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
